@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chainwords — every word links to the last</title>
+<style>
+  :root{
+    --bg:#0f1226; --panel:#1b1f3a; --panel2:#232847; --ink:#f4f1ea; --muted:#9aa0c3;
+    --accent:#ffd166; --accent2:#06d6a0; --bad:#ef476f; --tile:#2a2f55; --tile-sel:#ffd166;
+    --tile-ok:#06d6a0; --tile-need:#118ab2; --radius:14px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  body{
+    background:radial-gradient(1200px 700px at 50% -10%, #232847 0%, var(--bg) 55%);
+    color:var(--ink); font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;
+    min-height:100vh; display:flex; justify-content:center; padding:18px 12px 40px;
+  }
+  .app{width:100%; max-width:560px;}
+  header{text-align:center; margin-bottom:14px;}
+  h1{font-size:34px; letter-spacing:2px; font-weight:800;}
+  h1 span{color:var(--accent);}
+  .tagline{color:var(--muted); font-size:14px; margin-top:4px;}
+  .tagline b{color:var(--accent2);}
+  .panel{background:var(--panel); border:1px solid #ffffff14; border-radius:var(--radius); padding:14px 16px; margin-bottom:12px;}
+  .hud{display:flex; justify-content:space-between; gap:8px; text-align:center;}
+  .hud .box{flex:1; background:var(--panel2); border-radius:10px; padding:8px 4px;}
+  .hud .label{font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--muted);}
+  .hud .value{font-size:24px; font-weight:800; line-height:1.15;}
+  .hud .value.warn{color:var(--bad); animation:pulse 1s infinite;}
+  @keyframes pulse{50%{opacity:.55;}}
+  .chainbar{display:flex; align-items:center; gap:10px; margin-top:10px;}
+  .chainbar .need{
+    flex:1; background:var(--panel2); border:2px dashed var(--tile-need); border-radius:10px;
+    padding:8px 10px; font-size:15px; text-align:center;
+  }
+  .chainbar .need b{font-size:22px; color:var(--accent);}
+  .chainbar .need.free{border-style:solid; border-color:var(--accent2);}
+  .chainbar .mult{
+    background:var(--accent); color:#231a00; font-weight:800; border-radius:10px;
+    padding:8px 12px; font-size:15px; white-space:nowrap;
+  }
+  .current{min-height:64px; text-align:center; padding:6px 0 2px;}
+  .current .word{font-size:34px; font-weight:800; letter-spacing:6px; min-height:44px;}
+  .current .word.valid{color:var(--accent2);}
+  .current .word.wrongstart{color:var(--accent);}
+  .current .word.invalid{color:var(--bad);}
+  .current .hint{font-size:13px; color:var(--muted); min-height:18px;}
+  .current .hint.good{color:var(--accent2);}
+  .current .hint.bad{color:var(--bad);}
+  .grid{
+    display:grid; grid-template-columns:repeat(5,1fr); gap:8px; position:relative;
+    background:var(--panel); border:1px solid #ffffff14; border-radius:var(--radius); padding:12px;
+  }
+  .tile{
+    aspect-ratio:1; border:none; border-radius:12px; background:var(--tile); color:var(--ink);
+    font-size:30px; font-weight:800; cursor:pointer; position:relative;
+    transition:transform .08s, background .12s, box-shadow .12s; user-select:none; font-family:inherit;
+  }
+  .tile:hover{transform:scale(1.05);}
+  .tile:active{transform:scale(.96);}
+  .tile.need{box-shadow:0 0 0 2px var(--tile-need), 0 0 14px #118ab288; animation:glow 1.4s infinite;}
+  @keyframes glow{50%{box-shadow:0 0 0 2px var(--tile-need), 0 0 22px #118ab2cc;}}
+  .tile.sel{background:var(--tile-sel); color:#231a00; transform:scale(1.06);}
+  .tile.sel.need{box-shadow:0 0 0 2px var(--accent2);}
+  .tile.used{opacity:.25;}
+  .tile:disabled{cursor:default;}
+  .tile .ord{
+    position:absolute; top:3px; right:6px; font-size:11px; font-weight:700; color:#231a00;
+    background:#ffffff88; border-radius:6px; padding:0 4px; line-height:1.4;
+  }
+  .pop{
+    position:absolute; font-weight:800; font-size:22px; color:var(--accent2); pointer-events:none;
+    animation:floatup 1.1s forwards; text-shadow:0 2px 8px #0009; z-index:5;
+  }
+  @keyframes floatup{from{opacity:1; transform:translateY(0);} to{opacity:0; transform:translateY(-46px);}}
+  .controls{display:flex; gap:8px; margin-top:12px;}
+  button.act{
+    flex:1; border:none; border-radius:10px; padding:12px 6px; font-size:15px; font-weight:700;
+    cursor:pointer; font-family:inherit; transition:filter .12s, transform .06s;
+  }
+  button.act:active{transform:scale(.97);}
+  button.act:disabled{opacity:.4; cursor:default;}
+  #submitBtn{background:var(--accent2); color:#04241b;}
+  #clearBtn{background:var(--panel2); color:var(--ink); border:1px solid #ffffff22;}
+  #shuffleBtn{background:var(--tile-need); color:#fff;}
+  #soundBtn{background:var(--panel2); color:var(--ink); border:1px solid #ffffff22; flex:0 0 52px;}
+  .lists{display:grid; grid-template-columns:1fr 1fr; gap:12px;}
+  .lists h3{font-size:13px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin-bottom:8px;}
+  .lists ul{list-style:none; font-size:14px; line-height:1.7;}
+  .lists li b{color:var(--accent);}
+  .lists li .pts{float:right; color:var(--accent2); font-weight:700;}
+  .empty{color:var(--muted); font-size:13px;}
+  details.howto{margin-top:4px;}
+  details.howto summary{cursor:pointer; font-weight:700; font-size:15px; padding:4px 0;}
+  details.howto p, details.howto li{font-size:14px; color:#d7d9ea; line-height:1.65;}
+  details.howto ul{padding-left:20px; margin:6px 0;}
+  details.howto code{background:#ffffff14; border-radius:4px; padding:0 4px;}
+  .overlay{
+    position:fixed; inset:0; background:#0b0d1ecc; display:flex; align-items:center; justify-content:center;
+    z-index:20; padding:16px;
+  }
+  .overlay.hidden{display:none;}
+  .card{
+    background:var(--panel); border:1px solid #ffffff22; border-radius:18px; padding:26px 24px;
+    max-width:440px; width:100%; text-align:center;
+  }
+  .card h2{font-size:28px; margin-bottom:6px;}
+  .card .bigscore{font-size:52px; font-weight:800; color:var(--accent); line-height:1.1;}
+  .card .best{color:var(--accent2); font-weight:700; margin-top:4px;}
+  .card table{margin:14px auto 6px; font-size:15px; border-collapse:collapse;}
+  .card td{padding:4px 14px; text-align:left; color:var(--muted);}
+  .card td:last-child{text-align:right; color:var(--ink); font-weight:700;}
+  .card .row{display:flex; gap:10px; margin-top:18px;}
+  .card button{flex:1; border:none; border-radius:10px; padding:13px; font-size:16px; font-weight:800; cursor:pointer; font-family:inherit;}
+  .card .again{background:var(--accent2); color:#04241b;}
+  .card .how{background:var(--panel2); color:var(--ink); border:1px solid #ffffff22;}
+  footer{text-align:center; color:var(--muted); font-size:12px; margin-top:16px; line-height:1.6;}
+  @media (max-width:420px){
+    h1{font-size:28px;} .tile{font-size:24px;} .current .word{font-size:28px;}
+    .hud .value{font-size:20px;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>CHAIN<span>WORDS</span></h1>
+    <p class="tagline">Spell a word — then your <b>next word must start with its last letter</b>. Keep the chain alive!</p>
+  </header>
+
+  <div class="panel hud">
+    <div class="box"><div class="label">Score</div><div class="value" id="score">0</div></div>
+    <div class="box"><div class="label">Time</div><div class="value" id="time">2:00</div></div>
+    <div class="box"><div class="label">Chain</div><div class="value" id="chain">0</div></div>
+    <div class="box"><div class="label">Best</div><div class="value" id="best">0</div></div>
+  </div>
+
+  <div class="panel" style="padding-bottom:10px;">
+    <div class="chainbar">
+      <div class="need free" id="needBox">First word: <b>any letter</b> — start anywhere!</div>
+      <div class="mult" id="multBox">×1.0</div>
+    </div>
+    <div class="current">
+      <div class="word" id="curWord">&nbsp;</div>
+      <div class="hint" id="curHint">Tap adjacent letters to spell a word (3+ letters).</div>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="controls">
+      <button class="act" id="submitBtn">✓ Submit word</button>
+      <button class="act" id="clearBtn">✕ Clear</button>
+      <button class="act" id="shuffleBtn">↻ Shuffle (3)</button>
+      <button class="act" id="soundBtn" title="Sound on/off">🔊</button>
+    </div>
+  </div>
+
+  <div class="panel lists">
+    <div>
+      <h3>Words found</h3>
+      <ul id="foundList"><li class="empty">No words yet — spell your first!</li></ul>
+    </div>
+    <div>
+      <h3>How scoring works</h3>
+      <ul>
+        <li>3 letters <span class="pts">15</span></li>
+        <li>4 letters <span class="pts">25</span></li>
+        <li>5 letters <span class="pts">40</span></li>
+        <li>6 letters <span class="pts">60</span></li>
+        <li>7 letters <span class="pts">85</span></li>
+        <li>8+ letters <span class="pts">110</span></li>
+        <li>Rare J Q X Z <span class="pts">+8 each</span></li>
+        <li>Chain bonus <span class="pts">+20% / link</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="panel">
+    <details class="howto" open>
+      <summary>How to play</summary>
+      <ul>
+        <li>Tap letters that touch — including diagonally — to spell a word of <b>3 or more letters</b>. Each tile can be used once per word.</li>
+        <li>Submit a real English word and its letters vanish; fresh letters drop in from above.</li>
+        <li><b>The twist:</b> your next word must <b>start with the last letter</b> of the word you just played. Tiles with that letter glow blue. Each linked word grows your chain — and your score multiplier (+20% per link, up to ×3).</li>
+        <li>Longer words and rare letters (J, Q, X, Z) are worth more. You have <b>2 minutes</b>.</li>
+        <li>Stuck with no word starting on the needed letter? Hit <b>Shuffle</b> (3 per game) for a fresh board — your chain survives.</li>
+        <li>Keyboard: <code>Enter</code> submit · <code>Backspace</code> undo a letter · <code>Esc</code> clear.</li>
+      </ul>
+      <p><b>Example chain:</b> PLAY → <b>Y</b>ARN → <b>N</b>EST → <b>T</b>IGER → <b>R</b>AIN… one letter hands the baton to the next word.</p>
+    </details>
+  </div>
+
+  <footer>Chainwords · a tiny word game · 100% offline — no accounts, no ads, no network.<br>Open <code>index.html</code> in any browser and play.</footer>
+</div>
+
+<div class="overlay hidden" id="endOverlay">
+  <div class="card">
+    <h2 id="endTitle">Time's up!</h2>
+    <div class="bigscore" id="finalScore">0</div>
+    <div class="best" id="newBest"></div>
+    <table>
+      <tr><td>Words found</td><td id="stWords">0</td></tr>
+      <tr><td>Longest chain</td><td id="stChain">0</td></tr>
+      <tr><td>Longest word</td><td id="stLong">—</td></tr>
+      <tr><td>Best word</td><td id="stBest">—</td></tr>
+    </table>
+    <div class="row">
+      <button class="again" id="againBtn">↻ Play again</button>
+      <button class="how" id="closeBtn">See my board</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   CHAINWORDS — a Boggle-style word game with a chain twist.
+   Every word you play must start with the last letter of the
+   previous word. Letters vanish, new ones drop in, the chain
+   multiplier grows. 2-minute blitz. Fully offline, one file.
+   ============================================================ */
+
+// ---------- dictionary (common English stems, 3-7 letters) ----------
+// Plurals and -ed / -ing / -er / -est / -ly / -ies forms are accepted
+// by rule in isWord(), so the list stays compact.
+const WORDS = new Set(("ACE ACT ADD AGE AGO AID AIM AIR ALE ALL AND ANT APE APT ARC ARE ARM ART ASH ASK ATE AWE AXE BAD BAG BAN BAR BAT BAY BED BEE BEG BET BIB BID BIG BIN BIT BOW BOX BOY BUD BUG BUN BUS BUT BUY CAB CAN CAP CAR CAT COD COG CON COW COY CRY CUB CUP CUT DAB DAD DAM DAY DEN DEW DID DIE DIG DIM DIN DIP DOG DOT DRY DUE DUG EAR EAT EEL EGG EGO ELF ELK ELM END ERA EVE EYE FAN FAR FAT FEE FEW FIG FIN FIR FIT FIX FLU FLY FOG FOR FOX FRY FUN FUR GAP GAS GEM GET GIG GIN GOD GOT GUM GUN GUT GUY HAD HAM HAS HAT HAY HEN HER HEY HID HIM HIP HIS HIT HOG HOP HOT HOW HUB HUE HUG HUM HUT ICE ILL INK INN ION JAM JAR JAW JET JOB JOG JOY JUG JUT KEG KEN KEY KID KIN KIT LAB LAD LAG LAM LAP LAW LAY LEG LET LID LIE LIP LIT LOG LOT LOW MAD MAN MAP MAT MAY MEN MET MIX MOB MOD MOM MOP MUD MUG NAG NAP NET NEW NIL NOD NOR NOT NOW NUN NUT OAK OAR OAT ODD OFF OIL OLD ONE OPT ORB ORE OUR OUT OWL OWN PAD PAL PAN PAR PAT PAY PEA PEN PER PET PIE PIG PIN PIT POD POP POT PRO PRY PUB PUN PUT RAG RAM RAN RAP RAT RAW RAY RED RIB RID RIG RIM RIP ROB ROD ROT ROW RUB RUG RUM RUN RUT SAD SAG SAL SAP SAT SAW SAY SEA SEE SET SEW SHE SHY SIT SIX SKI SKY SLY SOB SOD SON SOW SOY SPA SPY STY SUB SUE SUM SUN SUP TAB TAD TAG TAN TAP TAR TEA TEN THE TIE TIN TIP TOE TON TOP TOT TOW TOY TRY TUB TUG TWO USE VAN VAT VET VIA VOW WAD WAG WAR WAS WAX WAY WEB WED WET WHO WHY WIG WIN WIT WOK WON WOW YAK YAM YAP YAW YES YET YOU ZAP ZIP ZOO ABLE ACID AGED ALSO AREA ARMY AWAY BABY BACK BAIL BAIT BAKE BALD BALL BAND BANK BARE BARK BARN BASE BASH BATH BEAM BEAN BEAR BEAT BEEF BEEN BEER BELL BELT BEND BENT BEST BETA BIKE BILL BIND BIRD BITE BLEW BLOW BLUE BOAT BODY BOIL BOLD BOLT BOMB BOND BONE BOOK BOOM BOOT BORE BORN BOSS BOTH BOUT BOWL BULK BULL BUMP BURN BURY BUSH BUSY CAGE CAKE CALF CALL CALM CAME CAMP CANE CAPE CARD CARE CART CASE CASH CAST CAVE CELL CENT CHAP CHAR CHAT CHEF CHEW CHIN CHIP CHOP CITY CLAD CLAM CLAN CLAP CLAW CLAY CLIP CLUB CLUE COAL COAT CODE COIL COIN COLD COLT COME CONE COOK COOL COPE COPY CORD CORE CORN COST COZY CRAB CREW CROP CROW CUBE CURE CURL CUTE DAMP DARE DARK DART DASH DATE DAWN DAYS DEAD DEAL DEAN DEAR DEBT DECK DEED DEEP DEER DENT DENY DESK DIAL DICE DIED DIET DIME DINE DIRT DISC DISH DIVE DOCK DOES DOLL DOME DONE DOOR DOSE DOTE DOVE DOWN DRAG DRAW DREW DRIP DROP DRUM DUCK DUDE DULL DUMP DUST DUTY EACH EARL EARN EARS EAST EASY EDGE EDIT ELSE EMIT EVEN EVER EVIL EXAM FACE FACT FADE FAIL FAIR FALL FAME FARM FAST FATE FEAR FEAT FEED FEEL FEET FELL FELT FERN FEST FILE FILL FILM FIND FINE FIRE FIRM FISH FIST FIVE FLAG FLAT FLEA FLED FLEW FLIP FLOW FOAL FOAM FOLD FOLK FOND FONT FOOD FOOL FOOT FORD FORE FORK FORM FORT FOUL FOUR FREE FROG FROM FUEL FULL FUND FUNNY GAIN GALE GAME GANG GASP GATE GAVE GAZE GEAR GENE GENT GERM GIFT GIRL GIVE GLAD GLEE GLEN GLOW GLUE GOAL GOAT GOLD GOLF GONE GOOD GOSH GRAB GRAM GREW GREY GRID GRIN GRIP GRIT GROW GRUB GULF HAIL HAIR HALF HALL HALT HAND HANG HARD HARM HARP HATE HAVE HAWK HAZE HEAD HEAL HEAP HEAR HEAT HEEL HEIR HELD HELL HELP HEMP HERB HERD HERE HERO HIDE HIGH HILL HINT HIRE HOLD HOLE HOLY HOME HONE HONK HOOD HOOF HOOK HOOP HOPE HORN HOSE HOST HOUR HOWL HUGE HULL HUNG HUNT HURT HUSH ICON IDEA IDLE INCH INTO IRON ISLE ITEM JACK JADE JAIL JAZZ JEAN JEEP JERK JOIN JOKE JUMP JUNE JUNK JURY JUST KEEN KEEP KEPT KICK KILL KIND KING KISS KITE KIWI KNEE KNEW KNIT KNOB KNOT KNOW LACE LACK LADY LAKE LAMB LAMP LAND LANE LARK LASH LAST LATE LAZY LEAD LEAF LEAK LEAN LEAP LEFT LEND LENS LENT LESS LIAR LICE LICK LIFE LIFT LIKE LILY LIMA LIME LINE LINK LION LIST LIVE LOAD LOAF LOAN LOCK LOFT LONE LONG LOOK LOON LOOP LOOT LORD LOSE LOSS LOST LOUD LOVE LUCK LUMP LUNG MACE MADE MAIL MAIN MAKE MALE MALL MALT MAMA MANY MARE MARK MART MASH MASK MASS MAST MATE MATH MEAL MEAN MEAT MEET MELT MEMO MEND MENU MEOW MERE MESS MICE MILD MILE MILK MILL MIND MINE MINT MISS MIST MITE MOAN MODE MOLE MOOD MOON MOOR MORE MORN MOST MOTH MOVE MUCH MULE MUSE MUST MUTE MUTT MYTH NAIL NAME NAVY NEAR NEAT NECK NEED NEST NEWS NEXT NICE NICK NINE NODE NONE NOON NORM NOSE NOTE NOVA NUDE OATH OBEY OCEAN ODOR OFTEN OKAY OMIT ONCE ONLY ONTO ONYX OPAL OPEN ORAL OURS OVAL OVEN OVER OXEN PACE PACK PACT PAGE PAID PAIN PAIR PALE PALM PANE PARK PART PASS PAST PATH PAUSE PAVE PEAK PEAL PEAR PECK PEEK PEEL PEER PICK PILE PILL PINE PING PINK PINT PIPE PITY PLAN PLAY PLOT PLOW PLUG PLUM PLUS POEM POET POKE POLE POND PONY POOL POOR POPE PORT POSE POST POUR POUT PRAY PULL PUMP PURE PURSE PUSH QUAD QUEEN QUICK QUIET QUILT QUIT QUITE QUIZ RACE RACK RAGE RAIN RAISE RAKE RANG RANK RANT RARE RATE RAYS READ REAL REAM REAR REBEL REED REEF REEL REIGN REIN RELAX RELY RENT REST RICE RICH RIDE RIDGE RIFT RIGHT RING RIOT RIPE RISE RISK RIVAL RIVER ROAD ROAM ROAR ROAST ROBE ROCK RODE ROLE ROLL ROOF ROOM ROOT ROPE ROSE ROSY ROUGH ROUND ROUTE ROVER ROWS RUBY RUDE RUIN RULE RUMP RUNS RUSH RUST SACK SAFE SAGA SAGE SAID SAIL SAINT SAKE SALE SALT SAME SAND SANE SANG SANK SARA SAVE SAYS SCALE SCAN SCAR SCENE SCHOOL SCOOP SCOPE SCORE SCOUT SCRAP SCREAM SCREEN SCREW SCRIPT SEAL SEAM SEARCH SEASON SEAT SECOND SECRET SECTION SECURE SEED SEEK SEEM SEEN SEIZE SELECT SELL SEND SENSE SENT SERIES SERVE SETS SETTLE SEVEN SEVERAL SHADE SHADOW SHAKE SHALL SHAME SHAPE SHARE SHARK SHARP SHAVE SHEEP SHEET SHELF SHELL SHIFT SHINE SHINY SHIP SHIRT SHOCK SHOE SHOP SHORE SHORT SHOT SHOULD SHOULDER SHOUT SHOW SHOWER SHUT SICK SIDE SIGH SIGHT SIGN SIGNAL SILENCE SILK SILLY SILVER SIMILAR SIMPLE SINCE SING SINGER SINGLE SINK SIR SISTER SITE SITS SIZE SKILL SKIN SKIP SKIRT SLAB SLAM SLAP SLATE SLAVE SLEEP SLEPT SLICE SLIDE SLIGHT SLIM SLIP SLOPE SLOW SMALL SMART SMELL SMILE SMOKE SMOOTH SNACK SNAKE SNAP SNOW SO SOAP SOAR SOBER SOCIAL SOCK SODA SOFA SOFT SOIL SOLAR SOLD SOLE SOLID SOLVE SOME SONG SOON SORE SORT SOUL SOUND SOUP SOUR SOUTH SPACE SPADE SPAN SPARE SPARK SPEAK SPEAR SPECIAL SPEED SPELL SPEND SPENT SPILL SPIN SPIRIT SPITE SPLIT SPOKE SPOON SPORT SPOT SPRAY SPREAD SPRING SQUARE STAB STAFF STAGE STAIR STAKE STALE STAND STAR STARE START STATE STATION STAY STEADY STEAK STEAL STEAM STEEL STEEP STEER STEM STEP STICK STIFF STILL STING STIR STOCK STONE STOOD STOOL STOP STORE STORM STORY STOVE STRAIGHT STRANGE STRAW STREAM STREET STRESS STRETCH STRICT STRIKE STRING STRIP STROKE STRONG STRUGGLE STUCK STUDENT STUDY STUFF STUPID STYLE SUBJECT SUBMIT SUCH SUDDEN SUFFER SUGAR SUGGEST SUIT SUMMER SUNDAY SUPER SUPPLY SUPPORT SURE SURFACE SURPRISE SURROUND SURVIVE SUSPECT SWEAR SWEAT SWEEP SWEET SWIM SWING SWITCH SWORD SYMBOL SYSTEM TABLE TACK TAIL TAKE TALE TALK TALL TANK TAPE TARGET TASK TASTE TAX TEACH TEAM TEAR TEASE TECH TELL TEMPLE TEND TENNIS TENT TERM TERRIBLE TEST TEXT THAN THANK THAT THEIR THEM THEME THEN THERE THESE THEY THICK THIEF THIN THING THINK THIRD THIS THOSE THOUGH THOUGHT THOUSAND THREE THREW THROW THUMB THURSDAY TICKET TIDE TIGHT TILL TIME TINY TIRE TITLE TO TOAST TODAY TOGETHER TOILET TOLD TOMATO TOMORROW TONE TONGUE TONIGHT TOO TOOK TOOL TOOTH TOPIC TOTAL TOUCH TOUGH TOUR TOWARD TOWEL TOWER TOWN TRACE TRACK TRADE TRAFFIC TRAIN TRANSFER TRAP TRAVEL TRAY TREAT TREE TREND TRIAL TRIBE TRICK TRIED TRIP TROOP TROUBLE TRUCK TRUE TRULY TRUNK TRUST TRUTH TUBE TUESDAY TUNE TURN TWICE TWIN TWIST TYPE UGLY ULTIMATE UNCLE UNDER UNIFORM UNION UNIT UNITED UNIVERSE UNLESS UNTIL UP UPON UPPER UPSET URBAN URGE USED USEFUL USUALLY VACATION VALLEY VALUE VANILLA VARIOUS VARY VAST VEHICLE VENDOR VENTURE VERB VERSE VERSION VERY VESSEL VETERAN VICTIM VICTORY VIDEO VIEW VILLAGE VIOLIN VIRTUAL VIRTUE VISIBLE VISION VISIT VISITOR VISUAL VITAL VIVID VOICE VOLUME VOTE WAGE WAIT WAKE WALK WALL WANDER WANT WARM WARN WASH WASTE WATCH WATER WAVE WE WEAK WEALTH WEAPON WEAR WEATHER WEEK WEEKEND WEIGH WEIRD WELCOME WELL WEST WHALE WHAT WHEEL WHEN WHERE WHICH WHILE WHISPER WHITE WHOLE WHOSE WIDE WIFE WILD WILL WIND WINDOW WINE WING WINNER WINTER WIPE WIRE WISDOM WISE WISH WITH WITHIN WITHOUT WITNESS WOLF WOMAN WOMEN WONDER WOOD WOOL WORD WORK WORLD WORRY WORTH WOULD WOUND WRAP WRIST WRITE WRITER WRONG YARD YEAR YELLOW YIELD YOUNG YOUR YOUTH ZERO ZONE ANCIENT ANGEL APPLE AUTUMN BANANA BEACH BLOOD BREAD BRIDGE BROTHER BROWN BURGER CAREFUL CASTLE CHAIN CHAIR CHILD CLOUD COMPUTER CORAL CRYSTAL DAISY DANCE DIAMOND DRAGON EARTH EVENING FAMILY FATHER FLOWER FRIDAY FRIEND FUTURE GALAXY GARDEN GHOST GOLDEN GRAPE GRASS HAPPY HEART HIDDEN HOLIDAY HOPEFUL HORSE HOUSE INTERNET KEYBOARD KITCHEN KNIGHT LEMON LESSON LIGHT LUCKY MAGIC MODERN MONDAY MORNING MOTHER MOUNT MOUSE MUSIC MYSTERY NIGHT NOVEL ORANGE ORCHID PAINT PAPER PASTA PEACEFUL PEARL PENCIL PEOPLE PERSON PHONE PIZZA PLANE PLANET POCKET POWERFUL PRINCE PURPLE PUZZLE RAINBOW RIDDLE ROBOT ROCKET SALAD SURF SUSHI TACOS TEACHER THANKFUL TIGER TOAD TREASURE TUNNEL WITCH YARN").split(" "));
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const LETTER_BAG = ("EEEEEEEEEEEEAAAAAAAAAIIIIIIIIIOOOOOOOONNNNNNRRRRRRTTTTTTLLLLSSSSUUUUDDDDGGG" +
+  "BBCCMMPPFFHHVVWWYYKJXQZ").split("");
+const RARE = {J:8, Q:8, X:8, Z:8, K:3, F:3, H:3, V:3, W:3, Y:3};
+const BASE = {3:15, 4:25, 5:40, 6:60, 7:85};
+
+function isWord(w){
+  if (w.length < 3) return false;
+  if (WORDS.has(w)) return true;
+  // Function words are real words on their own, but never take suffixes
+  // ("THES", "WASED" ... are not words), so keep them out of stemming.
+  const STOP = new Set(["THE","AND","FOR","BUT","ARE","WAS","HAS","HAD","HER","HIS","YOU","SHE",
+    "NOT","NOW","OUT","OUR","OWN","ALL","WHO","WHY","HOW","WHEN","THEN","THAN","WITH","THIS",
+    "THAT","THESE","THOSE","MAY","DID","DOES"]);
+  const stem = s => WORDS.has(s) && !STOP.has(s);
+  if (w.endsWith("IES") && stem(w.slice(0,-3)+"Y")) return true;
+  if (w.endsWith("ES") && stem(w.slice(0,-2))) return true;
+  if (w.endsWith("S") && stem(w.slice(0,-1))) return true;
+  if (w.endsWith("ING")){
+    if (stem(w.slice(0,-3))) return true;
+    if (stem(w.slice(0,-3)+"E")) return true;
+  }
+  if (w.endsWith("ED")){
+    if (stem(w.slice(0,-2))) return true;
+    if (stem(w.slice(0,-2)+"E")) return true;
+  }
+  if (w.endsWith("ERS") && stem(w.slice(0,-3))) return true;
+  if (w.endsWith("ER") && stem(w.slice(0,-2))) return true;
+  if (w.endsWith("EST") && stem(w.slice(0,-3))) return true;
+  if (w.endsWith("LY") && stem(w.slice(0,-2))) return true;
+  return false;
+}
+
+function scoreWord(w, chainLen){
+  const base = BASE[w.length] || 110;
+  let bonus = 0;
+  for (const ch of w) bonus += RARE[ch] || 0;
+  const mult = Math.min(1 + 0.2 * Math.max(0, chainLen - 1), 3);
+  return Math.round((base + bonus) * mult);
+}
+
+// ---------- state ----------
+const SIZE = 5, GAME_SECONDS = 120;
+let grid = [];            // 25 letters
+let sel = [];             // selected tile indexes, in order
+let needLetter = null;    // required starting letter, or null for first word
+let chain = 0, maxChain = 0, score = 0;
+let found = [];           // {word, pts}
+let shuffles = 3, timeLeft = GAME_SECONDS, timer = null, over = false;
+let best = +(localStorage.getItem("chainwords-best") || 0);
+let soundOn = localStorage.getItem("chainwords-sound") !== "off";
+
+// ---------- audio (tiny WebAudio blips, no assets) ----------
+let actx = null;
+function beep(freq, dur, type){
+  if (!soundOn) return;
+  try{
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.12, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  }catch(e){/* audio unavailable — game still works */}
+}
+
+// ---------- board ----------
+function randLetter(){ return LETTER_BAG[(Math.random()*LETTER_BAG.length)|0]; }
+function newGrid(){ grid = Array.from({length: SIZE*SIZE}, randLetter); }
+function idx(r,c){ return r*SIZE+c; }
+function rc(i){ return [ (i/SIZE)|0, i%SIZE ]; }
+function adjacent(a,b){
+  const [r1,c1]=rc(a), [r2,c2]=rc(b);
+  return Math.abs(r1-r2)<=1 && Math.abs(c1-c2)<=1 && a!==b;
+}
+function renderGrid(){
+  const g = $("grid");
+  g.innerHTML = "";
+  grid.forEach((ch,i)=>{
+    const b = document.createElement("button");
+    b.className = "tile"; b.textContent = ch; b.dataset.i = i;
+    if (needLetter && ch === needLetter) b.classList.add("need");
+    const pos = sel.indexOf(i);
+    if (pos >= 0){
+      b.classList.add("sel");
+      const n = document.createElement("span");
+      n.className = "ord"; n.textContent = pos+1; b.appendChild(n);
+    }
+    b.addEventListener("click", ()=>onTile(i));
+    g.appendChild(b);
+  });
+}
+function dropNewLetters(usedIdx){
+  // letters fall: for each column, surviving letters sink, new ones appear on top
+  const used = new Set(usedIdx);
+  for (let c=0;c<SIZE;c++){
+    const keep = [];
+    for (let r=SIZE-1;r>=0;r--){ if(!used.has(idx(r,c))) keep.push(grid[idx(r,c)]); }
+    for (let r=SIZE-1, k=0;r>=0;r--,k++){
+      grid[idx(r,c)] = k < keep.length ? keep[k] : randLetter();
+    }
+  }
+}
+
+// ---------- selection / feedback ----------
+function curWord(){ return sel.map(i=>grid[i]).join(""); }
+function chainOK(w){ return !needLetter || w[0] === needLetter; }
+
+function updateCurrent(){
+  const w = curWord(), el = $("curWord"), hint = $("curHint");
+  el.textContent = w || " ";
+  el.className = "word";
+  hint.className = "hint";
+  if (!w){ hint.textContent = needLetter
+      ? "Next word must start with " + needLetter + " — glowing tiles."
+      : "Tap adjacent letters to spell a word (3+ letters)."; return; }
+  if (w.length < 3){ hint.textContent = w.length + " letter" + (w.length>1?"s":"") + " — keep going, words need 3+."; return; }
+  if (!chainOK(w)){
+    el.classList.add("wrongstart");
+    hint.classList.add("bad");
+    hint.textContent = "Must start with " + needLetter + " — this chain link starts with " + w[0] + ".";
+    return;
+  }
+  if (isWord(w)){
+    el.classList.add("valid");
+    hint.classList.add("good");
+    const pts = scoreWord(w, chain + 1);
+    hint.textContent = "✓ " + w + " is a word — worth " + pts + " pts. Submit it!";
+  } else {
+    el.classList.add("invalid");
+    hint.classList.add("bad");
+    hint.textContent = "Not in the dictionary — try a different ending.";
+  }
+}
+
+function onTile(i){
+  if (over) return;
+  const last = sel[sel.length-1];
+  if (sel.includes(i)){
+    if (i === last){ sel.pop(); beep(300, .05); } // tap last tile again to undo
+    else return; // can't re-use a tile mid-word
+  } else {
+    if (sel.length && !adjacent(last, i)){ shake(); return; } // must touch
+    sel.push(i); beep(440 + sel.length*40, .05);
+  }
+  renderGrid(); updateCurrent();
+}
+function shake(){
+  beep(160, .09, "square");
+  const g = $("grid");
+  g.style.transform = "translateX(4px)";
+  setTimeout(()=>g.style.transform="", 90);
+}
+function clearSel(){ sel = []; renderGrid(); updateCurrent(); }
+
+// ---------- submit ----------
+function submitWord(){
+  if (over) return;
+  const w = curWord();
+  if (w.length < 3){ hintFlash("Words need at least 3 letters."); shake(); return; }
+  if (!chainOK(w)){ hintFlash("This word must start with " + needLetter + "."); shake(); return; }
+  if (!isWord(w)){ hintFlash(w + " is not in the dictionary."); shake(); return; }
+  const pts = scoreWord(w, chain + 1);
+  score += pts; chain += 1; maxChain = Math.max(maxChain, chain);
+  found.push({word:w, pts});
+  needLetter = w[w.length-1];
+  popScore("+" + pts);
+  beep(660, .08); setTimeout(()=>beep(880, .1), 90);
+  dropNewLetters(sel.slice());
+  sel = [];
+  renderAll();
+  updateNeedBox();
+}
+function hintFlash(msg){
+  const h = $("curHint"); h.textContent = msg; h.classList.add("bad");
+}
+function popScore(txt){
+  const g = $("grid"), s = document.createElement("div");
+  s.className = "pop"; s.textContent = txt;
+  s.style.left = (30 + Math.random()*40) + "%"; s.style.top = "38%";
+  g.appendChild(s); setTimeout(()=>s.remove(), 1150);
+}
+function updateNeedBox(){
+  const box = $("needBox");
+  if (!needLetter){ box.classList.add("free"); box.innerHTML = "First word: <b>any letter</b> — start anywhere!"; }
+  else{
+    box.classList.remove("free");
+    const n = grid.filter(ch=>ch===needLetter).length;
+    box.innerHTML = "Next word must start with <b>" + needLetter + "</b>" +
+      (n === 0 ? " — none on the board, shuffle!" : " · " + n + " on the board");
+  }
+  const mult = Math.min(1 + 0.2 * Math.max(0, chain), 3);
+  $("multBox").textContent = "×" + mult.toFixed(1) + (chain > 0 ? " · " + chain + "-chain" : "");
+}
+function renderFound(){
+  const ul = $("foundList");
+  if (!found.length){ ul.innerHTML = '<li class="empty">No words yet — spell your first!</li>'; return; }
+  ul.innerHTML = found.slice(-8).reverse()
+    .map(f=>"<li>" + f.word + " <span class='pts'>+" + f.pts + "</span></li>").join("");
+}
+function renderAll(){
+  $("score").textContent = score;
+  $("chain").textContent = chain;
+  $("best").textContent = Math.max(best, score);
+  renderGrid(); renderFound(); updateCurrent();
+}
+
+// ---------- timer / game flow ----------
+function fmt(t){ return Math.floor(t/60) + ":" + String(t%60).padStart(2,"0"); }
+function tick(){
+  timeLeft--;
+  $("time").textContent = fmt(Math.max(0,timeLeft));
+  if (timeLeft <= 20) $("time").classList.add("warn");
+  if (timeLeft <= 0) endGame("Time's up!");
+}
+function startGame(){
+  newGrid(); sel=[]; needLetter=null; chain=0; maxChain=0; score=0; found=[];
+  shuffles=3; timeLeft=GAME_SECONDS; over=false;
+  $("time").textContent = fmt(GAME_SECONDS);
+  $("time").classList.remove("warn");
+  $("shuffleBtn").textContent = "↻ Shuffle (3)";
+  $("shuffleBtn").disabled = false;
+  $("endOverlay").classList.add("hidden");
+  renderAll(); updateNeedBox();
+  clearInterval(timer); timer = setInterval(tick, 1000);
+}
+function endGame(title){
+  over = true; clearInterval(timer);
+  const isBest = score > best;
+  if (isBest){ best = score; localStorage.setItem("chainwords-best", String(best)); }
+  $("endTitle").textContent = title;
+  $("finalScore").textContent = score;
+  $("newBest").textContent = isBest && score > 0 ? "★ New personal best!" : "Personal best: " + best;
+  $("stWords").textContent = found.length;
+  $("stChain").textContent = maxChain;
+  $("stLong").textContent = found.length ? found.reduce((a,b)=>a.word.length>=b.word.length?a:b).word : "—";
+  $("stBest").textContent = found.length ? found.reduce((a,b)=>a.pts>=b.pts?a:b).word + " (+" + found.reduce((a,b)=>a.pts>=b.pts?a:b).pts + ")" : "—";
+  $("best").textContent = best;
+  $("endOverlay").classList.remove("hidden");
+  beep(523,.12); setTimeout(()=>beep(659,.12),130); setTimeout(()=>beep(784,.2),260);
+}
+
+// ---------- controls ----------
+$("submitBtn").addEventListener("click", submitWord);
+$("clearBtn").addEventListener("click", ()=>{ clearSel(); beep(300,.05); });
+$("shuffleBtn").addEventListener("click", ()=>{
+  if (over || shuffles <= 0) return;
+  shuffles--; clearSel(); newGrid(); renderGrid(); updateNeedBox();
+  $("shuffleBtn").textContent = "↻ Shuffle (" + shuffles + ")";
+  if (shuffles === 0) $("shuffleBtn").disabled = true;
+  beep(500,.07); setTimeout(()=>beep(400,.07),80);
+});
+$("soundBtn").addEventListener("click", ()=>{
+  soundOn = !soundOn;
+  localStorage.setItem("chainwords-sound", soundOn ? "on" : "off");
+  $("soundBtn").textContent = soundOn ? "🔊" : "🔇";
+  if (soundOn) beep(660,.07);
+});
+$("againBtn").addEventListener("click", startGame);
+$("closeBtn").addEventListener("click", ()=>$("endOverlay").classList.add("hidden"));
+document.addEventListener("keydown", e=>{
+  if (over) return;
+  if (e.key === "Enter") submitWord();
+  else if (e.key === "Backspace"){ sel.pop(); renderGrid(); updateCurrent(); e.preventDefault(); }
+  else if (e.key === "Escape") clearSel();
+});
+if (!soundOn) $("soundBtn").textContent = "🔇";
+$("best").textContent = best;
+
+startGame();
+</script>
+</body>
+</html>
